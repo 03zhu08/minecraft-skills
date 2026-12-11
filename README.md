@@ -4,43 +4,50 @@
 
 ---
 
-## Gemini 与 ChatGPT（Codex）具体分工
+## 协作模式与各自职能（用户 → Gemini 细化排单 → ChatGPT 执行）
 
-这套工作流由 **两个 Agent 各司其职、互相制衡**，避免“既当运动员又当裁判”：
+这套工作流采用 **「前场统筹 + 后场执行」** 的双 Agent 分工，避免同一模型“既当运动员又当裁判”：
 
-| 端侧 | 装载 Skill | 角色定位 | 具体负责内容 |
+- **用户只需要跟 Gemini 沟通**（给参考图、提想法、看阶段审图拍板、给口语化修改意见，例如“战技不够酷炫”“眼神不对”“手臂在鬼畜”）；
+- **Gemini 负责把用户的口语需求细化成精准可执行的工程提示词，按阶段排单给 ChatGPT（Codex），并在每轮产出后独立看图、跑脚本严审、达标再向用户汇报**；
+- **ChatGPT（Codex）不直接和用户反复拉扯需求，专注按 Gemini 细化好的任务单高强度完成 3D 建模、贴图、绑骨、动作、VFX 制作与打包**。
+
+| 端侧 | 装载 Skill | 核心职能定位 | 具体职责边界 |
 |---|---|---|---|
-| **Gemini 端**<br>（Antigravity / Gemini CLI） | [`skills/ysm-partner-art-director-vfx/`](./skills/ysm-partner-art-director-vfx/) | **美术总监 / VFX 规范制定 / 独立 QA / 排单总控** | 1. **定标准与设计书**：锁定四视图母图、编写角色动作与《终末地》半透明双层 VFX 设计书（三层光学透明度分级、5 格目标对比度 ≥ 50%、3D 实体打击物、六星大招四层空间密度）。<br>2. **分阶段排单与门禁把控**：按阶段向 Codex 下发可执行指令，阶段一完成后强制暂停交由人工审图。<br>3. **独立视觉 + 数学 QA 严审**：亲自做 4× 脸发/眼神放大对照、肤色中位 RGB 校准、近景无特效武打审阅、2-Bone IK 握持与 4 视角衣摆检查；运行 `scan_euler_gimbal_flips.py` 抓 60 Hz 欧拉万向锁“鬼畜”抖动与 `combo_full` 技能残留；不达标直接打回返工。<br>4. **最终交付收口**：核对版本包（`v01` 齐套资产）、更新设计说明书与工程交接单。 |
-| **ChatGPT / Codex 端**<br>（Codex CLI / Agent） | [`skills/ysm-partner-blender-bedrock/`](./skills/ysm-partner-blender-bedrock/) | **免 Blender 直出 `.bbmodel` / 绑定动画 / 打包执行引擎** | 1. **阶段一（默认免 Blender 直出静态 `.bbmodel`）**：按四视图量尺取色，用正交阶梯体素做头脸、用 `bb_shared_edge.py` 共边旋转 Cube 做弯发/衣袖/裙摆（接缝误差 `≤ 0.03`），配五指分指双手、封实短靴与世界空间连续逐面像素贴图（含 3–4 阶明暗与 AO）；通过 `render_bb_4view.cjs` + `compare_4view_fidelity.py` 完成 50% 蓝绿轮廓叠图自检（如需保留 Blender 白模流程仍可按需启用）。<br>2. **阶段二（同一工程加动作与双层 VFX）**：直接在已审静态 `.bbmodel` 上零损耗落位 7 骨 0 px 闭眼表情、29 条常驻动作（含无缝 `combo_full`）、4 类步态与《终末地》双层 WorldFX；执行 60 Hz 欧拉解缠去抖和 `combo_full` 零残留归零轨。<br>3. **压缩与双端打包**：用 `compress_bb_animations.py` 压到 `≤ 3.5 MiB` 并拆出 `story_pack.animation.json`，经原生 Blockbench 复核后输出 DragonCore / Bedrock 双端运行包。 |
+| **Gemini 端**<br>（Antigravity / Gemini CLI） | [`skills/ysm-partner-art-director-vfx/`](./skills/ysm-partner-art-director-vfx/) | **需求翻译与提示词细化 / 美术总监 / VFX 规范制定 / 独立 QA / 排单总控** | 1. **细化用户提示词并排单给 ChatGPT**：把用户的简短/口语要求拆解为可落地的阶段任务书（补齐参考图路径、角色职业与玩法契约、数值阈值、必改部位与禁止回归项），按阶段派单给 ChatGPT 并跟进进度。<br>2. **定美术与《终末地》VFX 标准**：编写角色动作与《终末地》半透明双层 VFX 设计书（三层光学透明度分级、5 格目标对比度 ≥ 50%、3D 实体打击物、六星大招四层空间密度）。<br>3. **独立视觉 + 数学 QA 严审与打回**：不轻信自报指标，亲自看 50% 蓝绿叠图、4× 脸发/眼神放大、近景无特效武打、2-Bone IK 握持与 4 视角衣摆；运行 `scan_euler_gimbal_flips.py` 抓 60 Hz 欧拉万向锁“鬼畜”抖动与 `combo_full` 技能残留；有问题写成精准返工单打回 ChatGPT。<br>4. **阶段卡点汇报与最终交接**：阶段一造型完成后暂停请用户拍板；终验通过后收口 `v01` 齐套资产、更新设计说明书与工程交接单。 |
+| **ChatGPT / Codex 端**<br>（Codex CLI / Agent） | [`skills/ysm-partner-blender-bedrock/`](./skills/ysm-partner-blender-bedrock/) | **3D 建模（免 Blender 直出 `.bbmodel`）/ 绑骨动画 / VFX 实现 / 打包执行引擎** | 1. **按 Gemini 排单执行阶段一（默认免 Blender 直出静态 `.bbmodel`）**：按四视图量尺取色，用正交阶梯体素做头脸、用 `bb_shared_edge.py` 共边旋转 Cube 做弯发/衣袖/裙摆（接缝误差 `≤ 0.03`），配五指分指双手、封实短靴与世界空间连续逐面像素贴图（含 3–4 阶明暗与 AO）；提交前先跑 `render_bb_4view.cjs` + `compare_4view_fidelity.py` 自检过关（如需保留 Blender 白模流程仍可按需启用）。<br>2. **按 Gemini 排单执行阶段二（同一工程加动作与双层 VFX）**：直接在已审静态 `.bbmodel` 上零损耗落位 7 骨 0 px 闭眼表情、29 条常驻动作（含无缝 `combo_full`）、4 类步态与《终末地》双层 WorldFX；执行 60 Hz 欧拉解缠去抖和 `combo_full` 零残留归零轨。<br>3. **精准返修与双端打包**：按 Gemini 给出的缺陷单做定点外科手术式返修（不动已通过部位）；用 `compress_bb_animations.py` 压到 `≤ 3.5 MiB` 并拆出 `story_pack.animation.json`，经原生 Blockbench 复核后输出 DragonCore / Bedrock 双端运行包。 |
 
 ---
 
 ## 双端四阶段协同流程（默认免 Blender，一段式直出）
 
 ```text
-[Stage 0 · Gemini 锁定输入]
-  最新 YSM 四视图（推荐含左/右侧视）+ 角色动作/VFX 设计书 + 玩法契约
+[用户提出目标 / 给出四视图或口语反馈]
         │
         ▼
-[Stage 1 · Codex 直出静态 .bbmodel（免 Blender）]
+[Stage 0 · Gemini 细化用户提示词并排单给 ChatGPT]
+  锁定最新 YSM 四视图 + 编写动作/VFX 设计书 + 拆出带硬指标与验收项的阶段一任务单
+        │
+        ▼
+[Stage 1 · ChatGPT（Codex）直出静态 .bbmodel（免 Blender）]
   16 切片量尺取色 → 正交头脸 + 共边旋转 Cube + 五指双手 + 世界连续手绘像素贴图
   → 原生 Blockbench 无头渲染 + 50% 蓝绿轮廓叠图自检（IoU ≥ 0.80 / 靴弓 0px / 肤色 ΔRGB ≤ 18）
         │
         ▼
-[Gate 1 · Gemini 视觉初审 + 人工拍板]  ◄── 未通过则打回 Codex 原地精修
+[Gate 1 · Gemini 视觉初审 + 请用户拍板]  ◄── 不达标则由 Gemini 写细化返工单打回 ChatGPT
   核查 50% 蓝绿叠图、4× 脸/发/眼神放大、共边接缝、五指、斜肩与 0px ±45° 闭眼
-        │  （通过后直接在【同一份 .bbmodel】进入阶段二，零二次转换损耗！）
+        │  （通过后，Gemini 下发阶段二细化任务单；ChatGPT 直接在【同一份 .bbmodel】开工！）
         ▼
-[Stage 2 · Codex 动作 + 终末地双层 VFX + 压缩打包]
+[Stage 2 · ChatGPT（Codex）动作 + 终末地双层 VFX + 压缩打包]
   29 条动作（含无缝 combo_full）+ 7 骨表情 + 终末地双层 WorldFX + 60Hz 去抖 + ≤3.5 MiB 压缩
         │
         ▼
-[Gate 2 · Gemini 独立 QA 严审]  ◄── 未通过则打回 Codex 返修
+[Gate 2 · Gemini 独立 QA 严审]  ◄── 不达标则由 Gemini 写精准定位返工单打回 ChatGPT
   近景无特效武打 + 2-Bone IK 握持 + 4 视角衣摆 + ≥50% 目标对比度
   + 60Hz 欧拉万向锁扫描 + combo_full 零技能残留核验
         │
         ▼
-[Stage 4 · Gemini 整理交付]
+[Stage 4 · Gemini 整理汇报并交付]
   标准化版本资产包（.bbmodel / 贴图 / 预览图 / WorldFX zip / mcpack / story JSON / 契约 / 设计与交接文档）
 ```
 
