@@ -322,23 +322,68 @@ def crop_band_zoom(
     return bg.convert("RGB").resize((out_size, out_size), Image.Resampling.NEAREST)
 
 
+def mask_contour(mask: np.ndarray) -> np.ndarray:
+    """Return 1px outer silhouette boundary of a boolean mask."""
+    padded = np.pad(mask, 1, mode="constant", constant_values=False)
+    eroded = (
+        padded[1:-1, 1:-1]
+        & padded[:-2, 1:-1]
+        & padded[2:, 1:-1]
+        & padded[1:-1, :-2]
+        & padded[1:-1, 2:]
+    )
+    return mask & (~eroded)
+
+
+def make_overlay_tile(
+    ref_img: Image.Image,
+    ref_mask: np.ndarray,
+    ren_img: Image.Image,
+    ren_mask: np.ndarray,
+    out_size: int,
+) -> Image.Image:
+    """Blend 50% ref + 50% model render, then draw Blue (Ref) & Green (Model) contour edges."""
+    bg_ref = Image.new("RGBA", ref_img.size, (238, 236, 232, 255))
+    bg_ref.alpha_composite(ref_img)
+    bg_ren = Image.new("RGBA", ren_img.size, (238, 236, 232, 255))
+    bg_ren.alpha_composite(ren_img)
+
+    blended = np.asarray(Image.blend(bg_ref.convert("RGB"), bg_ren.convert("RGB"), 0.5), dtype=np.uint8).copy()
+    ref_edge = mask_contour(ref_mask)
+    ren_edge = mask_contour(ren_mask)
+    # Dilate edges by 1px for clear visibility at tile resolution
+    def dilate1(m: np.ndarray) -> np.ndarray:
+        p = np.pad(m, 1, mode="constant", constant_values=False)
+        return p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+
+    re_d = dilate1(ref_edge)
+    me_d = dilate1(ren_edge)
+    blended[re_d] = (45, 115, 245)       # Blue = Reference contour
+    blended[me_d] = (35, 200, 95)        # Green = Model contour
+    blended[re_d & me_d] = (20, 215, 225)  # Cyan = Exact overlap
+    return Image.fromarray(blended).resize((out_size, out_size), Image.Resampling.LANCZOS)
+
+
 def build_contact_sheet(
     ref_norm: dict[str, tuple[Image.Image, np.ndarray]],
     ren_norm: dict[str, tuple[Image.Image, np.ndarray]],
     report: dict[str, Any],
     out_path: pathlib.Path,
 ) -> None:
-    """Render a 3-row diagnostic comparison sheet:
-    Row 1: 4-view Reference (top) vs Blender Render (below)
-    Row 2: 4x Head/Face/Hair Zoom (Front & 35 deg)
-    Row 3: Close-up Boots & Side Arch Zoom (Front & Side)
+    """Render a 5-row diagnostic comparison sheet:
+    Row 0: 4-view Reference
+    Row 1: 4-view Model Render (Blockbench or Blender)
+    Row 2: 50% Semi-Transparent Overlay + Blue (Ref) / Green (Model) Contour Edges
+    Row 3: 4x Head/Face/Hair Zoom (Front & 35 deg)
+    Row 4: Close-up Boots & Side Arch Zoom (Front & Side)
     """
     cell = 280
     pad = 12
     header_h = 46
     cols = 4
+    rows = 5
     w = cols * cell + (cols + 1) * pad
-    h = header_h + 4 * cell + 5 * pad
+    h = header_h + rows * cell + (rows + 1) * pad
     sheet = Image.new("RGB", (w, h), (245, 243, 239))
     draw = ImageDraw.Draw(sheet)
     font = load_font(16)
@@ -367,42 +412,49 @@ def build_contact_sheet(
         draw.rectangle((x, y, x + cell, y + 22), fill=(30, 32, 38))
         draw.text((x + 6, y + 4), label, fill=(245, 245, 245), font=small)
 
-    # Row 0: Reference 4 views; Row 1: Render 4 views
+    # Row 0: Reference; Row 1: Model Render; Row 2: 50% Overlay + Blue/Green Contours
     for idx, name in enumerate(VIEW_NAMES):
         if name in ref_norm:
             paste_rgba(ref_norm[name][0], idx, 0, f"REF {name}")
         if name in ren_norm:
             iou = report["views"][name]["iou"]
-            paste_rgba(ren_norm[name][0], idx, 1, f"BLENDER {name} (IoU {iou:.3f})")
+            paste_rgba(ren_norm[name][0], idx, 1, f"MODEL {name} (IoU {iou:.3f})")
+        if name in ref_norm and name in ren_norm:
+            ov = make_overlay_tile(ref_norm[name][0], ref_norm[name][1], ren_norm[name][0], ren_norm[name][1], cell)
+            x = pad + idx * (cell + pad)
+            y = header_h + pad + 2 * (cell + pad)
+            sheet.paste(ov, (x, y))
+            draw.rectangle((x, y, x + cell, y + 22), fill=(30, 32, 38))
+            draw.text((x + 6, y + 4), f"OVERLAY {name} (Blue=Ref Green=Model)", fill=(245, 245, 245), font=small)
 
-    # Row 2: 4x Head Zoom (Front Ref/Ren, 35deg Ref/Ren)
+    # Row 3: 4x Head Zoom (Front Ref/Ren, 35deg Ref/Ren)
     head_specs = [
         ("front", ref_norm, "4x REF Head Front"),
-        ("front", ren_norm, "4x BLENDER Head Front"),
+        ("front", ren_norm, "4x MODEL Head Front"),
         ("front35", ref_norm, "4x REF Head 35deg"),
-        ("front35", ren_norm, "4x BLENDER Head 35deg"),
+        ("front35", ren_norm, "4x MODEL Head 35deg"),
     ]
     for col, (vname, src, label) in enumerate(head_specs):
         if vname in src:
             zoom = crop_band_zoom(src[vname][0], src[vname][1], 0.0, 0.34, cell)
             x = pad + col * (cell + pad)
-            y = header_h + pad + 2 * (cell + pad)
+            y = header_h + pad + 3 * (cell + pad)
             sheet.paste(zoom, (x, y))
             draw.rectangle((x, y, x + cell, y + 22), fill=(30, 32, 38))
             draw.text((x + 6, y + 4), label, fill=(245, 245, 245), font=small)
 
-    # Row 3: Boots & Side Thickness Close-up (Front Ref/Ren, Side Ref/Ren)
+    # Row 4: Boots & Side Thickness Close-up (Front Ref/Ren, Side Ref/Ren)
     boot_specs = [
         ("front", ref_norm, "REF Boots Front"),
-        ("front", ren_norm, "BLENDER Boots Front"),
+        ("front", ren_norm, "MODEL Boots Front"),
         ("side", ref_norm, "REF Boots & Arch Side"),
-        ("side", ren_norm, f"BLENDER Boots Side (holes={holes}px)"),
+        ("side", ren_norm, f"MODEL Boots Side (holes={holes}px)"),
     ]
     for col, (vname, src, label) in enumerate(boot_specs):
         if vname in src:
             zoom = crop_band_zoom(src[vname][0], src[vname][1], 0.72, 1.0, cell)
             x = pad + col * (cell + pad)
-            y = header_h + pad + 3 * (cell + pad)
+            y = header_h + pad + 4 * (cell + pad)
             sheet.paste(zoom, (x, y))
             draw.rectangle((x, y, x + cell, y + 22), fill=(30, 32, 38))
             draw.text((x + 6, y + 4), label, fill=(245, 245, 245), font=small)

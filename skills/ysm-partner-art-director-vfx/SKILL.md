@@ -23,21 +23,21 @@ Every character progresses through **4 gated stages**. Never bypass a gate witho
 
 ```text
 [Stage 0: Lock Authority]
-  4-view turnaround + individual motion/VFX design book + gameplay/plugin contract
+  4-view turnaround (front/side or left+right/back/35°) + motion/VFX design book + gameplay contract
         │
         ▼
-[Stage 1: Blender Voxel Whitebox & Painted Master]  ──► PAUSE FOR USER VISUAL APPROVAL
+[Stage 1: Direct Low-Cube Static .bbmodel (Blender-Free Default)]  ──► PAUSE FOR USER APPROVAL
   • Pre-modeling 4-view blueprint & RGB palette extraction (16-slice width/depth + skin/eye/hair swatches)
-  • Whitebox self-loop via `compare_4view_fidelity.py` BEFORE texturing (4-view IoU ≥ 0.80, MAE ≤ 0.035, 0px boot-arch holes)
-  • Orthogonal stepped voxel face/hair (tapered jaw, cheek-framing side locks, brow windows, 75%–80% iris, zero slanted-slab seams)
-  • Reference-driven YSM pixel-art texture (3–4 tone hair/cloth folds, -18%~-28% collar/belt AO, nearest sampling, closed-loop rendered skin ΔRGB ≤ 18)
-  • Articulated 5-finger hands (palm + thumb + 4 fingers — NEVER a solid cube hand!) & natural stepped shoulder slope
+  • Orthogonal stepped voxel face/hair + shared-edge rotated cubes (`bb_shared_edge.py`, seam error ≤ 0.03)
+  • Articulated 5-finger hands (NEVER solid cube hands!), natural shoulder slope, 0px side boot-arch seal
+  • World-continuous per-face YSM pixel texture (3–4 tone hair bands, folds, -18%~-28% AO, nearest padding)
+  • Native headless Blockbench render (`render_bb_4view.cjs`) + 50% blue/green overlay self-audit
+    (`compare_4view_fidelity.py`: IoU ≥ 0.80, MAE ≤ 0.035, 0px boot-arch holes, skin ΔRGB ≤ 18)
   • 7-bone facial rig with 0 px closed-eye sclera across front & ±45° (magenta positive test)
-        │  (User approves Stage 1)
+        │  (User approves static .bbmodel — zero conversion loss into Stage 2!)
         ▼
-[Stage 2: Low-Cube Bedrock .bbmodel + 29 Clips + Endfield Two-Layer VFX]
-  • Mandatory Stage 2 conversion instruction (rotated cubes + thin plates, NO small-block stacking)
-  • Refined hand-painted YSM texture (NO flat solid-color coarse voxel slabs)
+[Stage 2: 29 Clips (`combo_full`) + Endfield Two-Layer VFX on the SAME .bbmodel]
+  • Directly animate & attach VFX on the approved static `.bbmodel` (no Blender→BB re-fitting!)
   • 29 core runtime clips (28 standard + mandatory seamless `combo_full` 4-hit chain) ≤ 3.5 MiB
   • Separate `story_pack.animation.json` + Blockbench native round-trip verified
   • Layer 1 caster aura + Layer 2 off-body translucent WorldFX (5-block target contrast ≥ 50%)
@@ -61,14 +61,14 @@ Every character progresses through **4 gated stages**. Never bypass a gate witho
 
 ## 2. Mandatory Stage 1 & Stage 2 Dispatch Principles
 
-### Stage 1 (`4-View → Blender`) Round-1 High-Fidelity Mandate
-Before dispatching Stage 1 to the modeling worker, explicitly require a **data-driven Round-1 self-loop** so the very first submission already closely matches the 4-view turnaround's silhouette, face/hair detail, and YSM pixel texture style:
+### Stage 1 (`4-View → Direct .bbmodel`) Blender-Free High-Fidelity Mandate
+By default, **skip Blender completely** and instruct the modeling worker to author the final low-cube, bone-structured static `.bbmodel` directly from the 4-view turnaround (using Blender only when explicitly requested or continuing an existing `.blend`):
 1. **Measure & Sample First**: Extract 16-slice normalized width/depth landmarks and median/p75 RGB swatches (skin, iris 3-tier, brows, hair zones, outfit, boots) directly from the 4-view turnaround — never eyeball proportions or skin RGB.
-2. **Self-Loop Whitebox Before Painting**: Run `ysm-partner-blender-bedrock/scripts/compare_4view_fidelity.py` on the whitebox renders; fix any view with `IoU < 0.80`, `16-slice MAE > 0.035`, or `side boot-arch holes > 0 px` BEFORE starting texturing.
-3. **Reference-Style YSM Pixel Texture + Closed-Loop Rendered Color**: Paint consistent-density `Nearest` YSM pixel art (3–4 tone hair highlight bands, cloth folds, `-18% ~ -28%` collar/belt/hem AO, metallic/boot trim accents, zero flat solid-color slabs), then re-run `compare_4view_fidelity.py` on the final lit renders to calibrate Blender AgX/Filmic skin shift until rendered face skin `ΔRGB ≤ 18`.
-4. **Submit With Diagnostic Proof**: Every Stage 1 handoff must include `stage1_fidelity_report.json`, `stage1_fidelity_sheet.jpg` (4× head/hair/eyes + boots side-by-side), 5-finger hand close-ups, and ±45° magenta blink `0 px` proof.
+2. **Low-Cube Shared-Edge Construction**: Use clean orthogonal stepped voxels for face/hair and `bb_shared_edge.py` for curved hair strands, sleeves, skirts, and trims (seam error `≤ 0.03`); NO small-block stacking.
+3. **World-Continuous YSM Pixel Texture**: Paint consistent-density `Nearest` per-face UV textures with 3–4 tone hair highlight bands, cloth folds, `-18% ~ -28%` collar/belt/hem AO, and metallic/boot trim accents — zero flat solid-color slabs.
+4. **Native Headless Blockbench Self-Loop**: Render crisp views via `render_bb_4view.cjs` and pass `compare_4view_fidelity.py` (`4-view IoU ≥ 0.80`, `16-slice MAE ≤ 0.035`, `boot-arch holes = 0 px`, `skin ΔRGB ≤ 18`), submitting `stage1_fidelity_report.json`, `stage1_fidelity_sheet.jpg` (with **50% blue/green contour overlay** + 4× head/hair/eyes + boots close-up), shared-edge audit JSON, 5-finger hand close-ups, and ±45° magenta blink `0 px` proof.
 
-### Stage 2 (`Blender → .bbmodel`) Conversion Principle
+### Optional Blender → `.bbmodel` Conversion Principle (Legacy `.blend` Assets Only)
 
 Whenever transitioning an approved Blender master (`.blend`) into a Bedrock Blockbench model (`.bbmodel`), instruct the modeling engine explicitly:
 

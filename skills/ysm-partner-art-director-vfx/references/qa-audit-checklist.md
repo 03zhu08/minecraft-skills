@@ -4,11 +4,12 @@ Never approve a model or animation from high-level summary metrics (like coarse 
 
 ---
 
-## 1. Stage 1 — Blender Static Master Audit (Before `.bbmodel` Conversion)
+## 1. Stage 1 — Static Low-Cube `.bbmodel` Audit (Blender-Free Default, Before Rigging/Animation)
 
 | Gate | How to Verify | Reject Immediately If... |
 |---|---|---|
-| **Round-1 Automated 4-View Fidelity Gate** | Run `ysm-partner-blender-bedrock/scripts/compare_4view_fidelity.py` on 4-view ref vs Blender renders (`stage1_fidelity_report.json` + `stage1_fidelity_sheet.jpg`) | Any view Silhouette IoU `< 0.80`; 16-slice width/depth profile MAE `> 0.035`; side boot-arch interior holes `> 0 px`; rendered face skin `ΔRGB > 18` |
+| **Round-1 Native Blockbench + 50% Overlay Fidelity Gate** | Render via `render_bb_4view.cjs`, then run `compare_4view_fidelity.py` (`stage1_fidelity_report.json` + 50% blue/green contour overlay in `stage1_fidelity_sheet.jpg`) | Any view Silhouette IoU `< 0.80`; 16-slice width/depth profile MAE `> 0.035`; visible blue/green contour drift on jaw/hair/boots; side boot-arch interior holes `> 0 px`; native rendered face skin `ΔRGB > 18` |
+| **Shared-Edge Seam Integrity** | Run `bb_shared_edge.py audit model.bbmodel --pairs seams.json --tol 0.03` + inspect side close-up | Curved hair locks, sleeves, skirts, or trims show seam endpoint error `> 0.03`, bright side gaps, or inward corner bulges |
 | **4× Face, Gaze & Hair Zoom** | Crop reference 4-view and model front/35° head to identical scale side-by-side at 4× zoom | Flat wide "pancake" jaw; cheek locks sitting behind cheekbones instead of framing the face; small washed-out eyes with excessive bright white sclera (iris should occupy ~75%–80% of eye socket); buried/droopy eyebrows; messy slanted hair slabs causing jagged black seams; wrong color patches bleeding onto the opposite hair half |
 | **YSM Pixel Texture Style & Skin RGB** | Inspect rendered texture craft & sample median/p75/p90 RGB of face, forearm, and shin vs reference 4-view | Flat solid-color voxel slabs lacking 3–4 tone hair highlight bands, cloth folds, or collar/belt/hem AO (`-18%~-28%`); inconsistent texel density or blurry filtering; rendered skin drifts >10–15 brightness levels darker/yellower than reference (`ΔRGB > 18`) |
 | **Articulated 5-Finger Hands** | Dedicated close-up panel of left & right palms/fingers | Solid single-cube/mitten hands; missing independent thumb or 4 distinct fingers; fingerless glove too thin/short |
