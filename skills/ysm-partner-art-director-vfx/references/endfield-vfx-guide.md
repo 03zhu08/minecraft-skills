@@ -1,73 +1,126 @@
-# *Arknights: Endfield* Translucent Two-Layer VFX Guide (Minecraft YSM / DragonCore)
+# 《明日方舟：终末地》风格半透明双层战斗 VFX 完整制作指南（Minecraft YSM / DragonCore）
 
-This guide documents the battle-tested visual design and technical engineering standard for producing crisp, translucent, high-impact combat VFX in Minecraft Bedrock/DragonCore/YSM without opaque "solid plastic block" artifacts or target occlusion.
+本指南沉淀自多角色实产经验，定义 Minecraft Bedrock / DragonCore / YSM 战斗特效的视觉规范、时间节奏、工程架构与避坑细则——核心目标是在保持**高冲击力、立体层次与工业精密感**的同时，彻底杜绝“实心塑料方块”“单色光污染”“遮挡目标”和“穿帮闪面”。
+
+> **前置铁律（VFX-OFF 裸审优先）**：绝不用华丽特效掩盖糟糕的动作！所有招式必须先关闭全部特效、按 1× 原速近景裸审动作本身（重心转移、步法、2-Bone IK 握持、衣摆不穿腿、无站桩/滑步/欧拉鬼畜），动作达标后再开启 VFX 精调层次与打击感。
 
 ---
 
-## 1. Two-Layer Architecture (`Layer 1` + `Layer 2`)
+## 1. 双层空间架构（`Layer 1` + `Layer 2`）
 
-Never weld far-field ground arenas, projectiles, or domes rigidly onto the character's root bone (which causes the entire battlefield VFX to spin and slide whenever the character moves or turns!).
+严禁把大范围地面法阵、弹道或护罩焊死在角色根骨上（否则角色一走位或转身，整个战场特效会跟着旋转滑动穿帮）。
 
-| Layer | Attachment & Space | Range | Typical Elements | Hard Constraints |
+| 层级 | 挂载与空间归属 | 作用范围 | 典型元素 | 硬约束 |
 |---|---|---|---|---|
-| **Layer 1 (On-Actor)** | Attached to actor / weapon / socket bones | `0 – 1.5` blocks | Cast compass under feet, muzzle/staff crown flash, blade edge-glow, brief swing trail, rune circle around wrist | Must be **`0 px` visible** across `idle`, `walk`, `run`, and terminal frames |
-| **Layer 2 (WorldFX)** | Independent detached Bedrock/DragonCore entity (`worldfx/<id>/`) spawned via `integration_contract.json` | `3 – 24` blocks | Projectiles (arrows, star bolts, 3D obsidian blades), flying drones/shuttles, ground fields, healing corridors, hex shield domes, ultimate arena rings | Strict **`post_release_invariant`**: moving or rotating the caster after release causes **`0.0` matrix change** on spawned WorldFX |
+| **Layer 1（身周本体）** | 挂在角色/武器/挂点骨上 | `0 – 1.5` 格 | 脚下起手罗盘环、杖头/枪口蓄能闪光、武器刃缘辉光、短挥砍弧、护腕符文闪烁 | `idle`、`walk`、`run` 及末帧必须 **`0 px`** 可见 |
+| **Layer 2（独立离体 WorldFX）** | 独立离体 Bedrock / DragonCore 实体（`worldfx/<id>/`），通过 `integration_contract.json` 触发 | `3 – 24` 格 | 弹道（箭矢、星环光束、3D 黑曜石飞刃）、飞行无人机/梭体、地面跑道/犁痕、医疗走廊、六边形护罩穹顶、大招立体领域 | 严格满足 **`post_release_invariant`**：释放后角色移动或转身，已生成 WorldFX 矩阵零漂移（`0.0` 变化） |
 
 ---
 
-## 2. Three-Tier Optical Alpha Hierarchy (Anti-"Solid Plastic Block" Law)
+## 2. 三层光学透明度分级（反“实心塑料块”铁律）
 
-Opaque voxel cubes (`alpha = 1.0`) destroy spatial readability in Minecraft. Separate every VFX texture atlas into **three explicit optical tiers** with `depth_write: false`, `depth_test: true`, and fullbright/unlit rendering:
+纯不透明体素块（`alpha = 1.0`）会毁掉场景空间可读性。每套 VFX 贴图必须显式分为 **三层光学透明度**，配合 `depth_write: false`、`depth_test: true` 与全亮无光照（unlit/fullbright）渲染：
 
-1. **Tier 1 — Outer Glow, Volumetric Walls, Shields, Domes & Feathered Trails (`alpha = 0.16 – 0.42`)**
-   - Always use smooth **directional alpha gradients**: e.g., vertical walls/flames/tornados brighter near the ground and feathering cleanly to `alpha = 0.0` at the top; slash arcs and projectile trails fading smoothly from leading edge to tail.
-   - Use thin intersecting double-offset planes or hollow rings instead of thick solid pillars.
-2. **Tier 2 — Industrial Geometric Wireframes, Runes & Calibration Ticks (`alpha = 0.68 – 0.88`)**
-   - Thin, razor-sharp compass spokes, counter-rotating broken arcs, hex-grid edges, and coordinate tick marks.
-   - Gives *Arknights: Endfield*'s signature tactical/industrial precision even when outer glow alpha is kept low for legibility.
-3. **Tier 3 — White-Hot Cores & Sparse Sparks/Embers (`alpha = 0.90 – 1.00`)**
-   - Restricted strictly to **1–2 px razor-thin blade cores**, central cross-flares, and small rising sparks/embers.
-   - High local luminance contrast makes the entire effect feel intensely luminous while keeping 85%+ of the screen area see-through.
-
----
-
-## 3. Legibility & Contrast Gate (Fixed 5-Block Wireframe Target)
-
-Every combat skill and ultimate must be audited on a standardized **0–9 block isometric floor grid** with a **fixed 5-block wireframe target**:
-
-- Measure contrast retention directly from the real `EffectModel` transformed vertices, UVs, and texture alpha across every 60 Hz frame where the VFX overlaps the target.
-- **Hard Threshold**: Every valid overlapping frame MUST retain **≥ 50% target contrast** (target sweet spot: **`55% – 75%`**).
-- **How to Fix Contrast Dips (`< 50%`) Without Making VFX Weak**:
-  - Narrow the white-hot highlight strictly to the spine/core and molten rock edges;
-  - Move floating shards, phantom blades, and tall pillars slightly off the central sightline axis between camera and the 5-block target;
-  - Feather outer tail/vortex textures onto a dedicated soft-gradient alpha tile (`peak alpha ≤ 0.38`) while keeping crisp Tier-2 wireframes intact.
+1. **Tier 1 — 外层光晕、体积光墙、护罩、穹顶与羽化拖尾（`alpha = 0.16 – 0.42`）**
+   - 必须使用平滑的**定向 Alpha 渐变**：例如竖向火墙/风柱/光幕贴地处更亮、向上平滑羽化至 `alpha = 0.0`；斩击弧与弹道拖尾从前缘向尾部柔和衰减。
+   - 用交叉薄片或空心光环表达体积，禁止堆实心粗柱。
+2. **Tier 2 — 工业风几何线框、罗盘环、六边形边线与铭文刻度（`alpha = 0.68 – 0.88`）**
+   - 锐利纤细的罗盘辐射线、反向旋转断弧、六边形网格边与坐标刻度。
+   - 即使外层光晕压低透明度保可读性，这一层依然能拉出《终末地》标志性的战术精密感。
+3. **Tier 3 — 极细白热核心与稀疏火星/微粒（`alpha = 0.90 – 1.00`）**
+   - 严格限定在 **1–2 px 极细刃芯**、十字闪点与零散升腾火星。
+   - 靠局部高亮度对比拉出“强烈发光感”，同时让画面 85% 以上面积保持通透。
 
 ---
 
-## 4. High-Impact Recipes (Flagship / 6-Star & Tangible Entities)
+## 3. 《终末地》三色工业配色法（杜绝单色光污染）
 
-### A. Tangible 3D Skill Projectiles (Never Bare Thin 2D Lines!)
-For signature damage skills (e.g., blade volleys, heavy elemental blasts):
-- **3D Solid Core Entities**: Build multi-part 3D geometry (beveled dark obsidian/metallic blade body + glowing molten/elemental spine + trailing translucent gradient ribbon) rather than a single flat plane.
-- **Ground Interaction**: Add faint translucent floor plow/scorch tracks beneath fast low-flying projectiles to anchor speed and weight in 3D space.
-- **Staggered Impact Feedback**: Trigger diagonal cross-slashes + 8–16 outward-bursting 3D shards/crystals at each staggered hit timestamp (`t1 / t2 / t3`) with rapid fade-out and **`0 px` terminal residue**.
+高级感来自**明暗与材质对冲**，绝不能把整个特效刷成一坨高饱和单色荧光：
 
-### B. 6-Star / Flagship Ultimate Arena Density (Never Empty Black Floor!)
-A giant perimeter fire wall or outer ring with an empty dark interior looks hollow. Always compose a flagship ultimate in **4 vertical & radial strata**:
-1. **Ground Stratum (`y = 0.02 – 0.10`)**: Radial cracks/runes (6–8 spokes with white-hot core + warm/cool feathered edge) + dual counter-rotating calibration rings.
-2. **Mid-Air Zero-Gravity Stratum (`y = 0.4 – 2.8`)**: 16–22 angular floating rock/crystal shards with glowing edges that burst upward, decelerate into slow mid-air spin, then drop/shatter before the end frame.
-3. **Vertical Punctuation Stratum**: 5–8 tilted phantom blades, wind-blade pillars, or flame spires arranged asymmetrically around the arena (never blocking the 5m target centerline).
-4. **Atmospheric Afterglow**: 20–28 sparse rising ember/wind-mote clusters + optional caster echo silhouette (`50–60` bone translucent echo) that cleanly dissipates to `0` visible vertices on the final frame.
+- **元素主色（占 50%–60%）**：表达角色属性与辨识度（如熔岩橙红、风轨青碧、战术青蓝、育苗暖金+嫩绿）。
+- **深色实体/工业底衬色（占 30%–40%）**：用深灰金属框、黑曜石刃体、深褐/炭黑地裂暗边压住光效的“轻飘感”，提供视觉锚点与重量感。
+- **极细白热/淡金高亮核（占 5%–10%）**：只点在发力尖端、裂缝中心、弹道轴芯与命中瞬爆点，瞬间拉高层次对比。
 
 ---
 
-## 5. `integration_contract.json` & Zero-Leak Checklist
+## 4. 四类职业 VFX 空间构图范式
 
-Every WorldFX bundle MUST ship a machine-readable `integration_contract.json` alongside its models/animations/textures:
-- `runtime_actor`: geometry, animation, texture paths, and `animations_count: 29`.
-- `action_cues`: exact release seconds (`at_s`), clip names, spawn/impact operations, anchor types (`socket_muzzle_snapshot`, `cast_ground_snapshot`, `collision_world_position`), `followSeconds: 0` for detached entities, and visual reference impact timestamps (explicitly noting that gameplay collision & damage remain server-authoritative).
-- `combo_full`: exact total length, 3 blend windows (`[t_start, t_end]`), per-stage cast offsets, and legacy aliases (`attack_combo`, `4combo`).
-- **Zero-Leak Verification**:
-  - Terminal frame of `skill` and `ultimate`: **`0 px` diff** vs VFX-OFF render (and `0` visible EffectModel vertices).
-  - Daily clips (`idle`, `walk`, `run`): **`0 px`** combat VFX residue.
-  - **`combo_full`**: EVERY non-combo WorldFX root (`fx_world_skill_root`, `fx_world_ultimate_root`, etc.) and skill/ultimate-only actor FX bone MUST have explicit `scale: [0, 0, 0]` tracks — verified at 60 Hz across mid-frame and end-frame (`0 px` residue) with a positive control on `ultimate` proving the detector works!
+按角色职业定位选定主视觉语言，避免不同职业的技能雷同：
+
+| 职业定位 | 典型空间构图 | 核心视觉记忆点 |
+|---|---|---|
+| **近战 / 爆发** | 武器刃光 + 地面突进跑道/犁痕 + 落点交叉斩 + 立体大招领域 | 重心下沉与斩击平面贴合、3D 实体冲击物与地面焦痕/碎裂 |
+| **远程 / 星术** | 杖头/枪口多环蓄能星环 → 高速离体弹道拖尾 → 落点爆裂冲击波 | 起手瞄准指向清晰、弹道脱离本体独立飞行、落点带清晰半径提示 |
+| **治疗 / 辅助** | 医疗走廊 / 六边形半透明护罩穹顶 / 生态灯阵 + 柔和上浮光粒 | 场域边界清晰可读但不糊视野、暖冷双色点缀（如青蓝穹顶配暖金灯标） |
+| **重装 / 坦克** | 定向折射能量盾面 + 脚下抗冲锚定纹 + 环状反震波 | 厚重几何盾构切面、落地顿挫感与清晰格挡朝向 |
+
+---
+
+## 5. 五拍时间节奏与普攻四段递进设计
+
+### A. 五拍节奏咬合动作（绝不“人未动光先炸”或“人收手光乱飘”）
+每个技能/重击特效都按 5 个严格时间拍对齐骨骼动作与结算事件：
+1. **前摇预示（Anticipation）**：脚下/武器出现轻量蓄能环或辉光，提示发力方向与属性；
+2. **释放瞬爆（Release）**：与动作发力帧精确对齐，特效骨用 **1 帧跳变或 `0.03–0.06s` 快速弹入**（严防被残留 `scale: [0, 0, 0]` 误藏导致“空挥无特效”）；
+3. **传播/展开（Travel / Expand）**：弹道飞行、光墙/护罩按速度曲线展开（快启缓停）；
+4. **命中顿帧与二段爆发（Impact + 2–3f Hitstop）**：在命中拍触发交叉斩、冲击环与 3D 碎裂物，与重击 2–3 帧顿帧同步放大打击感；
+5. **收势消散（Dissipation）**：在结束前 `0.10–0.20s` 流畅缩放/淡出归零，末帧严格 `scale: [0, 0, 0]` 零残留。
+
+### B. 普攻 4 段（`combo_1..4`）视觉梯度与 `combo_full` 衔接
+- 四段普攻不能共用同一套特效模板，必须做出 **轻划 → 快刺/横扫 → 重挑/变向 → 第四段终结爆发（明显放大幅度、带残影或小冲击波）** 的递进梯度；
+- 拼接成 `combo_full` 四连时，每段保留**独立的 WorldFX 触发时钟锚点**，前一段尾韵与后一段起手自然接力、互不遮挡脸部与主体。
+
+---
+
+## 6. 高冲击力配方（3D 实体战技 & 六星大招四层密度）
+
+### A. 立体 3D 打击实体（战技绝不只用扁平 2D 细线）
+高权重伤害战技（飞刃齐射、重炮、斩波等）应具备真实体量感：
+- **多件 3D 实体弹体**：深色斜切实体刃身/弹体（如黑曜石/金属）+ 发光元素脊芯 + 半透明渐变拖尾缎带；
+- **地面交互反馈**：低空高速弹道下方补一层薄半透明地面犁痕/焦痕，把速度与重量锚定在地面；
+- **交错命中碎裂**：在 `t1 / t2 / t3` 交错命中拍触发斜向交叉斩 + `8–16` 枚向外炸开的 3D 晶体/碎石块，快速收束归零。
+
+### B. 六星 / 旗舰大招四层空间密度（绝不在大圈里留黑空心）
+只有外圈一圈火墙或光环、中间一块大黑地板会显得空洞。旗舰大招按 **四层立体结构** 编排：
+1. **地面层（`y = 0.02 – 0.10`）**：6–8 条放射状地裂/符文（白热芯 + 元素羽化边）+ 双层反向旋转校准环；
+2. **中空失重层（`y = 0.4 – 2.8`）**：16–22 枚带亮边的棱角悬浮碎岩/晶体，先上冲减速悬停旋转，末段坠落/碎散归零；
+3. **竖向节奏层**：5–8 处倾斜布置的虚影巨刃、风刃柱或火柱，**非对称分布在场域外围（主动避开相机到 5 格目标的中心视线）**；
+4. **氛围余韵层**：20–28 簇稀疏升腾火星/风尘微粒 + 可选角色半透明残影分身，末帧彻底归零（`0` 可见顶点）。
+
+---
+
+## 7. 可读性门禁（固定 5 格线框目标对比度 ≥ 50%）
+
+所有战技与终结技必须在标准 **0–9 格等距地面网格 + 固定 5 格线框目标** 场景下实测审核：
+- 基于真实 `EffectModel` 变换后顶点、UV 与贴图 Alpha，逐 60 Hz 帧计算特效遮挡 5 格目标时的对比度保留率；
+- **硬门槛**：所有有效重叠帧对比度必须 **≥ 50%**（理想区间 **`55% – 75%`**）；
+- **若出现 `< 50%` 跌落，如何保炫酷同时提对比度**：
+  - 将白热高光严格收窄到脊芯与熔岩边缘；
+  - 将悬浮碎片、虚影刃与高柱略微移出“相机 → 5 格目标”中心视线走廊；
+  - 把外围拖尾/涡流拆到独立柔光渐变图块（峰值 `alpha ≤ 0.38`），同时保留锐利的 Tier 2 工业线框。
+
+---
+
+## 8. Minecraft / DragonCore 渲染与性能实操避坑
+
+1. **防羽化光效滚黑边（Transparent RGB Padding）**：半透明外晕和渐隐贴图中，所有 `alpha = 0` 的透明像素 RGB **必须填充发光主色**，严禁留纯黑 `(0, 0, 0)`，否则渲染采样插值会在光晕边缘滚出一圈脏黑边。
+2. **防地面与交叉薄片 Z-fighting 闪面**：
+   - 多层地面法阵（地裂 / 内环 / 外环 / 跑道）必须按 **`y = 0.02 / 0.04 / 0.06 / 0.08`** 严格错层；
+   - 火焰、风柱、剑气等 `2–3` 片呈 `60°/90°` 交叉薄片，彼此微错 `0.005` 模型单位防止重合闪烁。
+3. **图集与客户端帧率预算**：
+   - 单角色整套 WorldFX 优先复用 **1 张 `256×256` ~ `512×512` 光学分区图集**（集中放 Tier 1 羽化渐变、Tier 2 线框/符文、Tier 3 亮核/火星）；
+   - 几何优先使用低块数旋转薄片、交叉面与空心环，避免为单技能堆数百个高面数碎块拖垮多人同屏帧率。
+
+---
+
+## 9. `integration_contract.json` 与零残留核验清单
+
+每套 WorldFX 运行包必须附带机器可读的 `integration_contract.json`：
+- `runtime_actor`：几何、动画、贴图路径及 `animations_count: 29`；
+- `action_cues`：精确释放秒数（`at_s`）、动画名、生成/命中操作、锚点类型（`socket_muzzle_snapshot` / `cast_ground_snapshot` / `collision_world_position`）、离体实体的 `followSeconds: 0`，以及视觉参考命中时刻（注明真实判伤与碰撞以服务端为准）；
+- `combo_full`：总时长、3 处过渡窗 `[t_start, t_end]`、各段触发偏移及旧名兼容别名（`attack_combo`、`4combo`）。
+
+**上线前必须全部通过的零残留检查**：
+- `skill` / `ultimate` 末帧与 VFX-OFF 渲染逐像素差异 **`= 0 px`**（可见 EffectModel 顶点数 `= 0`）；
+- `idle` / `walk` / `run` 日常动作战斗特效残留 **`= 0 px`**；
+- **`combo_full` 零技能/大招漏显**：所有非普攻 WorldFX 根骨（`fx_world_skill_root`、`fx_world_ultimate_root` 等）及战技/大招专属本体特效骨，必须在 `combo_full` 中显式写入 **`scale: [0, 0, 0]`** 归零轨，经 `scan_euler_gimbal_flips.py` 与 3D 展厅中帧/末帧实测 `0 px` 残留（并附 `ultimate` 阳性对照证明检测器有效）。
