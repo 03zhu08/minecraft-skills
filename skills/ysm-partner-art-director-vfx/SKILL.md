@@ -27,10 +27,11 @@ Every character progresses through **4 gated stages**. Never bypass a gate witho
         │
         ▼
 [Stage 1: Blender Voxel Whitebox & Painted Master]  ──► PAUSE FOR USER VISUAL APPROVAL
-  • Exact 4-view silhouette & proportion lock (front/side/back/35° + 4× face/hair zoom)
-  • Skin tone RGB calibration against reference turnaround
-  • Articulated 5-finger hands (palm + thumb + 4 fingers — NEVER a solid cube hand!)
-  • Natural stepped-down shoulder slope (0 bright armpit gap) & sealed boot side-arch
+  • Pre-modeling 4-view blueprint & RGB palette extraction (16-slice width/depth + skin/eye/hair swatches)
+  • Whitebox self-loop via `compare_4view_fidelity.py` BEFORE texturing (4-view IoU ≥ 0.80, MAE ≤ 0.035, 0px boot-arch holes)
+  • Orthogonal stepped voxel face/hair (tapered jaw, cheek-framing side locks, brow windows, 75%–80% iris, zero slanted-slab seams)
+  • Reference-driven YSM pixel-art texture (3–4 tone hair/cloth folds, -18%~-28% collar/belt AO, nearest sampling, closed-loop rendered skin ΔRGB ≤ 18)
+  • Articulated 5-finger hands (palm + thumb + 4 fingers — NEVER a solid cube hand!) & natural stepped shoulder slope
   • 7-bone facial rig with 0 px closed-eye sclera across front & ±45° (magenta positive test)
         │  (User approves Stage 1)
         ▼
@@ -58,7 +59,16 @@ Every character progresses through **4 gated stages**. Never bypass a gate witho
 
 ---
 
-## 2. Mandatory Stage 2 `.bbmodel` Conversion Principle
+## 2. Mandatory Stage 1 & Stage 2 Dispatch Principles
+
+### Stage 1 (`4-View → Blender`) Round-1 High-Fidelity Mandate
+Before dispatching Stage 1 to the modeling worker, explicitly require a **data-driven Round-1 self-loop** so the very first submission already closely matches the 4-view turnaround's silhouette, face/hair detail, and YSM pixel texture style:
+1. **Measure & Sample First**: Extract 16-slice normalized width/depth landmarks and median/p75 RGB swatches (skin, iris 3-tier, brows, hair zones, outfit, boots) directly from the 4-view turnaround — never eyeball proportions or skin RGB.
+2. **Self-Loop Whitebox Before Painting**: Run `ysm-partner-blender-bedrock/scripts/compare_4view_fidelity.py` on the whitebox renders; fix any view with `IoU < 0.80`, `16-slice MAE > 0.035`, or `side boot-arch holes > 0 px` BEFORE starting texturing.
+3. **Reference-Style YSM Pixel Texture + Closed-Loop Rendered Color**: Paint consistent-density `Nearest` YSM pixel art (3–4 tone hair highlight bands, cloth folds, `-18% ~ -28%` collar/belt/hem AO, metallic/boot trim accents, zero flat solid-color slabs), then re-run `compare_4view_fidelity.py` on the final lit renders to calibrate Blender AgX/Filmic skin shift until rendered face skin `ΔRGB ≤ 18`.
+4. **Submit With Diagnostic Proof**: Every Stage 1 handoff must include `stage1_fidelity_report.json`, `stage1_fidelity_sheet.jpg` (4× head/hair/eyes + boots side-by-side), 5-finger hand close-ups, and ±45° magenta blink `0 px` proof.
+
+### Stage 2 (`Blender → .bbmodel`) Conversion Principle
 
 Whenever transitioning an approved Blender master (`.blend`) into a Bedrock Blockbench model (`.bbmodel`), instruct the modeling engine explicitly:
 

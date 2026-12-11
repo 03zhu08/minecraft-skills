@@ -76,9 +76,12 @@ cp -r minecraft-skills/skills/ysm-partner-art-director-vfx ~/.gemini/skills/
 # 1. Blender 白模合规 & 白模↔上色拓扑一致性核验（Codex 端）
 blender -b whitebox.blend --python-exit-code 1 -P skills/ysm-partner-blender-bedrock/scripts/audit_whitebox.py -- --pair painted.blend
 
-# 2. 压缩 .bbmodel 至 29 条常驻动作（含 combo_full）并拆分剧情包（Codex 端）
+# 2. 阶段一四视图保真度自检（IoU / 16 切片轮廓 / 侧视靴弓封实 / 肤色 ΔRGB / 4× 诊断拼图）
+python3 skills/ysm-partner-blender-bedrock/scripts/compare_4view_fidelity.py --ref-strip turnaround_4view.png --ren-strip blender_4view.png --out-dir ./stage1_fidelity_audit
+
+# 3. 压缩 .bbmodel 至 29 条常驻动作（含 combo_full）并拆分剧情包（Codex 端）
 python3 skills/ysm-partner-blender-bedrock/scripts/compress_bb_animations.py input.bbmodel --out ./out_dir --split-story --contract contract.json
 
-# 3. 独立扫描 60 Hz 欧拉万向锁抖动 & combo_full 技能特效残留（Gemini QA 端）
+# 4. 独立扫描 60 Hz 欧拉万向锁抖动 & combo_full 技能特效残留（Gemini QA 端）
 python3 skills/ysm-partner-art-director-vfx/scripts/scan_euler_gimbal_flips.py path/to/runpack.zip
 ```
