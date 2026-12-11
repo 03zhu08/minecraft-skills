@@ -1,0 +1,4 @@
+interface:
+  display_name: "YSM 伙伴白模与动作迁移"
+  short_description: "从角色四视图搭建可编辑体素白模，转换基岩方块模型并迁移旧骨架动作"
+  default_prompt: "用 $ysm-partner-blender-bedrock 根据这位伙伴的 YSM 四视图和现有工程完成本次指定制作阶段。"
